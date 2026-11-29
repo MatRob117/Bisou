@@ -1,0 +1,9 @@
+{
+  "name": "calendrier-calin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Calendrier de l'Avent à offrir, auto-hébergé",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.js" }
+}
