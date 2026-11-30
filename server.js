@@ -34,7 +34,7 @@ const STATIC = {};
 for (const f of fs.readdirSync(path.join(PUB, "static"))) STATIC[f] = read("static/" + f);
 const MIME = { ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
   ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".mov": "video/quicktime",
-  ".webm": "video/webm", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav", ".weba": "audio/webm" };
+  ".webm": "video/webm", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav", ".weba": "audio/webm", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
 
 /* ---------- stockage ---------- */
 class GitHubStore {
