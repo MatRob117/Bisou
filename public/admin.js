@@ -20,7 +20,7 @@ function api(p, opt) {
   var o = { method: opt.method || "GET", headers: {}, credentials: "same-origin" };
   if (opt.body !== undefined) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(opt.body); }
   return fetch(API + p, o).then(function (r) {
-    return r.json().catch(function () { return {}; }).then(function (j) { if (r.status === 401 && p !== "/login") { showLogin(); throw j; } if (!r.ok) throw j; return j; });
+    return r.json().catch(function () { return {}; }).then(function (j) { if (r.status === 401 && !/^\/(login|signup|config|password)$/.test(p)) { showLogin(); throw j; } if (!r.ok) throw j; return j; });
   });
 }
 function upload(calId, blob, onProgress) {
@@ -37,44 +37,138 @@ function upload(calId, blob, onProgress) {
 function shrink(file) { return new Promise(function (res) { if (!/^image\/(jpeg|png|webp)/.test(file.type)) { res(file); return; } var img = new Image(), u = URL.createObjectURL(file); img.onload = function () { var s = Math.min(1, 1800 / Math.max(img.width, img.height)); var cv = document.createElement("canvas"); cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s); cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); cv.toBlob(function (b) { res(b || file); }, "image/jpeg", .86); }; img.onerror = function () { res(file); }; img.src = u; }); }
 
 /* ---------- connexion ---------- */
+var ME = null, listTab = "mine";
 function clearBar() { var b = document.querySelector(".savebar"); if (b) b.remove(); }
-function showLogin() {
-  root.className = ""; clearBar();
-  var pw = h("input", { class: "inp", type: "password", id: "pw", autocomplete: "current-password", placeholder: "Mot de passe" });
+function showLogin(mode) {
+  root.className = ""; clearBar(); ME = null;
+  mode = mode || "login";
+  var email = h("input", { class: "inp", type: "email", id: "email", autocomplete: "username", placeholder: "toi@exemple.fr" });
+  var name = h("input", { class: "inp", id: "name", autocomplete: "name", placeholder: "Ton prénom" });
+  var pw = h("input", { class: "inp", type: "password", id: "pw", autocomplete: mode === "login" ? "current-password" : "new-password", placeholder: mode === "login" ? "Mot de passe" : "8 caractères minimum" });
   var err = h("p", { class: "danger", style: "margin:0;min-height:1.5em" });
+  var switchLink = h("p", { class: "muted", style: "margin:0;text-align:center;font-size:14px" });
   var form = h("form", { class: "login", onsubmit: function (e) { e.preventDefault(); err.textContent = "";
-    api("/login", { method: "POST", body: { password: pw.value } }).then(function () { showList(); }, function (j) { err.textContent = (j && j.error) || "Connexion impossible."; }); } },
+    var body = { email: email.value, password: pw.value }; if (mode === "signup") body.name = name.value;
+    api("/" + mode, { method: "POST", body: body }).then(function (r) { ME = r.user; afterLogin(); }, function (j) { err.textContent = (j && j.error) || "Connexion impossible."; }); } },
     h("div", { style: "width:64px;justify-self:center", svg: CC.MASCOT }),
-    h("h1", { style: "font-size:28px;text-align:center" }, "Espace créateur"),
-    h("label", { class: "f" }, "Mot de passe", pw), err,
-    h("button", { class: "btn", type: "submit" }, "Entrer"));
-  root.replaceChildren(form); pw.focus();
+    h("h1", { style: "font-size:28px;text-align:center" }, mode === "login" ? "Espace créateur" : "Créer un compte"),
+    mode === "signup" ? h("label", { class: "f" }, "Prénom", name) : null,
+    h("label", { class: "f" }, "E-mail", email), h("label", { class: "f" }, "Mot de passe", pw), err,
+    h("button", { class: "btn", type: "submit" }, mode === "login" ? "Se connecter" : "Créer mon compte"), switchLink);
+  root.replaceChildren(form); email.focus();
+  api("/config").then(function (c) {
+    if (!c.signup) return;
+    switchLink.replaceChildren(mode === "login" ? "Pas encore de compte ? " : "Déjà un compte ? ", h("a", { href: "#", onclick: function (e) { e.preventDefault(); showLogin(mode === "login" ? "signup" : "login"); } }, mode === "login" ? "Créer un compte" : "Se connecter"));
+  }, function () {});
+}
+function afterLogin() { if (ME.mustChange) showPassword(true); else showList(); }
+function showPassword(forced) {
+  clearBar();
+  var old = h("input", { class: "inp", type: "password", id: "old", autocomplete: "current-password" });
+  var pw = h("input", { class: "inp", type: "password", id: "newpw", autocomplete: "new-password", placeholder: "8 caractères minimum" });
+  var pw2 = h("input", { class: "inp", type: "password", id: "newpw2", autocomplete: "new-password" });
+  var err = h("p", { class: "danger", style: "margin:0;min-height:1.5em" });
+  root.replaceChildren(h("form", { class: "login", onsubmit: function (e) { e.preventDefault(); err.textContent = "";
+    if (pw.value !== pw2.value) { err.textContent = "Les deux mots de passe ne correspondent pas."; return; }
+    api("/password", { method: "POST", body: { old: old.value, password: pw.value } }).then(function (r) { ME = r.user; toast("Mot de passe changé."); showList(); }, function (j) { err.textContent = (j && j.error) || "Changement impossible."; }); } },
+    h("h1", { style: "font-size:26px;text-align:center" }, forced ? "Choisis ton mot de passe" : "Changer de mot de passe"),
+    forced ? h("p", { class: "muted", style: "margin:0;text-align:center" }, "Tu utilises un mot de passe provisoire. Remplace-le avant de continuer.") : null,
+    h("label", { class: "f" }, forced ? "Mot de passe provisoire" : "Mot de passe actuel", old),
+    h("label", { class: "f" }, "Nouveau mot de passe", pw), h("label", { class: "f" }, "Confirme le nouveau mot de passe", pw2), err,
+    h("button", { class: "btn", type: "submit" }, "Enregistrer"),
+    forced ? null : h("button", { class: "btn ghost", type: "button", onclick: showList }, "Annuler")));
+  old.focus();
 }
 
-/* ---------- liste ---------- */
+/* ---------- liste et administration ---------- */
 function linkFor(slug) { return location.origin + "/c/" + slug; }
+function topBar() {
+  return h("div", { class: "bar" }, h("div", { class: "brand" }, h("span", { style: "width:28px;display:inline-block", svg: CC.MASCOT }), "Calendrier Câlin"),
+    h("div", { class: "row" }, h("span", { class: "muted", style: "font-size:13px" }, ME.email + (ME.admin ? " · admin" : "")),
+      h("button", { class: "btn ghost", type: "button", onclick: function () { showPassword(false); } }, "Mot de passe"),
+      h("button", { class: "btn ghost", type: "button", onclick: function () { api("/logout", { method: "POST" }).then(function () { showLogin(); }); } }, "Se déconnecter")));
+}
 function showList() {
   root.className = ""; clearBar(); S = null;
-  root.replaceChildren(h("p", { class: "muted" }, "Chargement…"));
-  api("/calendars").then(function (r) {
+  var tabs = [["mine", "Mes calendriers"]];
+  if (ME.admin) tabs.push(["all", "Tous les calendriers"], ["users", "Comptes"], ["log", "Journal"], ["settings", "Réglages"]);
+  var body = h("div", null, h("p", { class: "muted" }, "Chargement…"));
+  root.replaceChildren(topBar(), tabs.length > 1 ? h("div", { class: "tabs", role: "tablist", style: "margin-bottom:16px" }, tabs.map(function (t) { return h("button", { role: "tab", type: "button", "aria-selected": String(listTab === t[0]), onclick: function () { listTab = t[0]; showList(); } }, t[1]); })) : null, body);
+  if (listTab === "users" && ME.admin) return adminUsers(body);
+  if (listTab === "log" && ME.admin) return adminLog(body);
+  if (listTab === "settings" && ME.admin) return adminSettings(body);
+  var all = listTab === "all" && ME.admin;
+  api("/calendars" + (all ? "?all=1" : "")).then(function (r) {
     var name = h("input", { class: "inp", id: "new-to", placeholder: "Prénom de la personne", style: "flex:1" });
     var list = h("div", { class: "callist" });
-    root.replaceChildren(
-      h("div", { class: "bar" }, h("div", { class: "brand" }, h("span", { style: "width:28px;display:inline-block", svg: CC.MASCOT }), "Calendrier Câlin"),
-        h("button", { class: "btn ghost", type: "button", onclick: function () { api("/logout", { method: "POST" }).then(showLogin); } }, "Se déconnecter")),
-      h("form", { class: "row", style: "margin-bottom:16px;flex-wrap:nowrap", onsubmit: function (e) { e.preventDefault();
+    body.replaceChildren(all ? null : h("form", { class: "row", style: "margin-bottom:16px;flex-wrap:nowrap", onsubmit: function (e) { e.preventDefault();
         api("/calendars", { method: "POST", body: { to: name.value.trim() } }).then(function (x) { openEditor(x.calendar.id); }, function () { toast("Création impossible."); }); } },
-        name, h("button", { class: "btn", type: "submit" }, "Nouveau calendrier")),
-      list);
-    if (!r.calendars.length) list.append(h("p", { class: "muted" }, "Aucun calendrier pour l'instant. Écris un prénom et crée ton premier calendrier."));
+        name, h("button", { class: "btn", type: "submit" }, "Nouveau calendrier")), list);
+    if (!r.calendars.length) list.append(h("p", { class: "muted" }, all ? "Aucun calendrier sur le site." : "Aucun calendrier pour l'instant. Écris un prénom et crée ton premier calendrier."));
     r.calendars.forEach(function (c) {
       list.append(h("div", { class: "calrow" },
-        h("div", { style: "display:grid;gap:2px;min-width:0" }, h("span", { class: "who" }, "Pour " + (c.to || "(sans nom)")), h("span", { class: "muted", style: "font-size:13px" }, c.filled + " / 24 cases remplies · " + c.replies + " réponse" + (c.replies > 1 ? "s" : "") + " · " + c.year)),
+        h("div", { style: "display:grid;gap:2px;min-width:0" }, h("span", { class: "who" }, "Pour " + (c.to || "(sans nom)")),
+          h("span", { class: "muted", style: "font-size:13px" }, c.filled + " / 24 cases · " + c.replies + " réponse" + (c.replies > 1 ? "s" : "") + " · " + c.year + (all ? " · " + c.ownerEmail : ""))),
         h("div", { class: "row" },
           h("button", { class: "btn ghost", type: "button", onclick: function (e) { CC.copy(linkFor(c.slug), e.target); } }, "Copier le lien"),
           h("button", { class: "btn", type: "button", onclick: function () { openEditor(c.id); } }, "Ouvrir"))));
     });
-  }, function () { root.replaceChildren(h("p", { class: "danger" }, "Impossible de charger les calendriers.")); });
+  }, function () { body.replaceChildren(h("p", { class: "danger" }, "Impossible de charger les calendriers.")); });
+}
+function fmtDate(s) { return s ? new Date(s).toLocaleString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "jamais"; }
+function showSecret(title, pw, note) {
+  var scrim = h("div", { class: "scrim" }), code = h("code", null, pw);
+  scrim.append(h("div", { class: "sheet", role: "alertdialog" }, h("h2", { style: "font-size:22px" }, title),
+    h("div", { class: "linkbox" }, code, h("button", { class: "btn", type: "button", onclick: function () { CC.copy(pw, code); } }, "Copier")),
+    h("p", { class: "muted", style: "margin:0" }, note),
+    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn", type: "button", onclick: function () { scrim.remove(); } }, "C'est noté"))));
+  document.body.append(scrim);
+}
+function adminUsers(body) {
+  api("/admin/users").then(function (r) {
+    var email = h("input", { class: "inp", type: "email", id: "nu-email", placeholder: "E-mail", style: "flex:2;min-width:160px" });
+    var name = h("input", { class: "inp", id: "nu-name", placeholder: "Prénom", style: "flex:1;min-width:100px" });
+    var role = h("select", { class: "inp", id: "nu-role", style: "flex:0 0 auto;width:auto" }, h("option", { value: "user" }, "Créateur"), h("option", { value: "admin" }, "Admin"));
+    var list = h("div", { class: "callist" });
+    body.replaceChildren(
+      h("form", { class: "panel", style: "margin-bottom:16px", onsubmit: function (e) { e.preventDefault();
+        api("/admin/users", { method: "POST", body: { email: email.value, name: name.value, role: role.value } }).then(function (x) {
+          showSecret("Compte créé pour " + email.value, x.password, "Donne ce mot de passe provisoire à la personne. Elle devra le changer à sa première connexion. Il ne sera plus affiché."); showList();
+        }, function (j) { toast((j && j.error) || "Création impossible."); }); } },
+        h("h3", { style: "font-size:18px" }, "Créer un compte"), h("div", { class: "row" }, email, name, role, h("button", { class: "btn", type: "submit" }, "Créer"))),
+      list);
+    r.users.forEach(function (x) {
+      function act(action, extra) { return api("/admin/users/" + x.id, { method: "POST", body: Object.assign({ action: action }, extra || {}) }); }
+      var btns = h("div", { class: "row" });
+      btns.append(h("button", { class: "btn ghost", type: "button", onclick: function () { confirmBox("Réinitialiser le mot de passe de " + x.email + " ?", "Réinitialiser", function () { act("reset").then(function (y) { showSecret("Nouveau mot de passe provisoire", y.password, "Transmets-le à " + x.email + ". Il devra le changer à sa prochaine connexion."); }); }); } }, "Réinitialiser"));
+      if (!x.self) {
+        btns.append(h("button", { class: "btn ghost", type: "button", onclick: function () { act(x.role === "admin" ? "demote" : "promote").then(showList, function (j) { toast(j.error || "Action impossible."); }); } }, x.role === "admin" ? "Retirer admin" : "Nommer admin"));
+        btns.append(h("button", { class: "btn ghost", type: "button", onclick: function () { act(x.disabled ? "enable" : "disable").then(showList, function (j) { toast(j.error || "Action impossible."); }); } }, x.disabled ? "Réactiver" : "Désactiver"));
+        btns.append(h("button", { class: "btn ghost danger", type: "button", onclick: function () { confirmBox("Supprimer le compte " + x.email + " ?" + (x.calendars ? " Ses " + x.calendars + " calendrier(s) te seront transférés." : ""), "Supprimer", function () { act("delete", { transfer: true }).then(function () { toast("Compte supprimé."); showList(); }, function (j) { toast(j.error || "Suppression impossible."); }); }); } }, "Supprimer"));
+      }
+      list.append(h("div", { class: "calrow", style: x.disabled ? "opacity:.6" : "" },
+        h("div", { style: "display:grid;gap:2px;min-width:0" }, h("span", { class: "who", style: "font-size:17px;overflow-wrap:anywhere" }, x.email + (x.self ? " (toi)" : "")),
+          h("span", { class: "muted", style: "font-size:13px" }, (x.role === "admin" ? "Admin" : "Créateur") + (x.disabled ? " · désactivé" : "") + " · " + x.calendars + " calendrier" + (x.calendars > 1 ? "s" : "") + " · dernière connexion : " + fmtDate(x.lastLogin))),
+        btns));
+    });
+  }, function () { body.replaceChildren(h("p", { class: "danger" }, "Impossible de charger les comptes.")); });
+}
+function adminLog(body) {
+  api("/admin/log").then(function (r) {
+    var box = h("div", { class: "replies" });
+    if (!r.log.length) box.append(h("p", { class: "muted" }, "Aucune modification enregistrée pour l'instant."));
+    r.log.forEach(function (x) { box.append(h("div", { class: "reply" }, h("div", { style: "min-width:0;display:grid;gap:2px" }, h("strong", null, x.action + (x.target ? " · " + x.target : "")), h("span", { class: "muted", style: "font-size:12px" }, x.by + " · " + fmtDate(x.at))))); });
+    body.replaceChildren(h("p", { class: "muted", style: "margin-top:0" }, "Les 500 dernières actions sur le site."), box);
+  }, function () { body.replaceChildren(h("p", { class: "danger" }, "Impossible de charger le journal.")); });
+}
+function adminSettings(body) {
+  api("/admin/settings").then(function (r) {
+    body.replaceChildren(h("div", { class: "panel" },
+      h("label", { class: "check" }, h("input", { type: "checkbox", id: "signup", checked: !!r.settings.signup, onchange: function (e) { api("/admin/settings", { method: "PUT", body: { signup: e.target.checked } }).then(function () { toast(e.target.checked ? "Inscriptions ouvertes." : "Inscriptions fermées."); }); } }),
+        "Inscriptions ouvertes : n'importe qui connaissant l'adresse de cet espace peut créer un compte"),
+      h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Fermées, seuls les comptes que tu crées dans l'onglet Comptes peuvent se connecter."),
+      h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Données enregistrées dans : " + r.storage)));
+  });
 }
 
 /* ---------- éditeur ---------- */
@@ -82,7 +176,7 @@ var CAL = null, S = null, MEDIA = {}, NOW = null, savedJSON = "", tab = "cases",
 function openEditor(id) {
   root.replaceChildren(h("p", { class: "muted" }, "Chargement…"));
   api("/calendars/" + id).then(function (r) {
-    CAL = r.calendar; S = CAL.data || {}; S.cases = S.cases || {}; MEDIA = r.media || {}; NOW = r.now; savedJSON = JSON.stringify(S); tab = "cases"; simDay = null; previewOpened = {};
+    CAL = r.calendar; CAL.ownerEmail = r.ownerEmail; S = CAL.data || {}; S.cases = S.cases || {}; MEDIA = r.media || {}; NOW = r.now; savedJSON = JSON.stringify(S); tab = "cases"; simDay = null; previewOpened = {};
     render();
   }, function () { toast("Calendrier introuvable."); showList(); });
 }
@@ -98,7 +192,9 @@ function render() {
   root.append(h("div", { class: "bar" },
     h("button", { class: "btn ghost", type: "button", onclick: function () { if (dirty()) { confirmBox("Quitter sans enregistrer ?", "Quitter", showList); } else showList(); } }, "‹ Mes calendriers"),
     h("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) { return h("button", { role: "tab", type: "button", "aria-selected": String(tab === t[0]), onclick: function () { tab = t[0]; render(); } }, t[1]); }))));
-  root.append(h("h1", { style: "font-size:28px;margin-bottom:12px" }, "Pour " + (S.to || "…")));
+  root.append(h("h1", { style: "font-size:28px;margin-bottom:4px" }, "Pour " + (S.to || "…")));
+  if (ME && CAL.owner !== ME.id) root.append(h("p", { class: "muted", style: "margin:0 0 12px;font-size:13px" }, "Calendrier de " + (CAL.ownerEmail || "?") + " · tu le modifies en tant qu'admin"));
+  else root.append(h("div", { style: "height:8px" }));
   if (tab === "cases") viewCases(); else if (tab === "settings") viewSettings(); else if (tab === "replies") viewReplies(); else viewPreview();
   saveBar();
 }
@@ -109,7 +205,7 @@ function saveBar() {
 }
 function save() {
   var snap = JSON.stringify(S);
-  api("/calendars/" + CAL.id, { method: "PUT", body: { data: S } }).then(function () { savedJSON = snap; saveBar(); toast("Enregistré. La personne voit la nouvelle version."); }, function () { toast("Enregistrement impossible. Réessaie."); });
+  api("/calendars/" + CAL.id, { method: "PUT", body: { data: S } }).then(function (r) { if (r && r.media) MEDIA = r.media; savedJSON = snap; saveBar(); toast("Enregistré. La personne voit la nouvelle version."); }, function () { toast("Enregistrement impossible. Réessaie."); });
 }
 function confirmBox(msg, label, onok) {
   var scrim = h("div", { class: "scrim" });
@@ -146,6 +242,9 @@ function viewSettings() {
   p.append(h("div", { class: "grid2" }, field("Heure d'ouverture (heure de Paris)", selectEl("hour", hours)), field("Année", h("input", { class: "inp", type: "number", id: "set-year", min: 2024, max: 2100, value: S.year, oninput: function (e) { S.year = +e.target.value || S.year; saveBar(); } }))));
   p.append(h("label", { class: "check" }, h("input", { type: "checkbox", id: "set-comfort", checked: !!S.comfort, onchange: function (e) { S.comfort = e.target.checked; saveBar(); } }), "Mode grand confort : gros caractères, ouverture d'un simple toucher"));
   root.append(p);
+  if (ME && ME.admin) { var te = h("input", { class: "inp", type: "email", id: "transfer", placeholder: "E-mail du nouveau propriétaire", style: "flex:1" });
+    root.append(h("form", { class: "panel", style: "margin-top:14px", onsubmit: function (e) { e.preventDefault(); api("/calendars/" + CAL.id + "/owner", { method: "POST", body: { email: te.value } }).then(function () { toast("Calendrier transféré."); openEditor(CAL.id); }, function (j) { toast((j && j.error) || "Transfert impossible."); }); } },
+      h("h3", { style: "font-size:19px" }, "Propriétaire"), h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Actuellement : " + (CAL.ownerEmail || "?")), h("div", { class: "row", style: "flex-wrap:nowrap" }, te, h("button", { class: "btn ghost", type: "submit" }, "Transférer")))); }
   root.append(h("div", { class: "panel", style: "margin-top:14px" }, h("h3", { style: "font-size:19px" }, "Zone sensible"),
     h("div", null, h("button", { class: "btn ghost danger", type: "button", onclick: function () { confirmBox("Supprimer ce calendrier, ses photos et ses réponses ?", "Supprimer", function () { api("/calendars/" + CAL.id, { method: "DELETE" }).then(function () { savedJSON = JSON.stringify(S); toast("Calendrier supprimé."); showList(); }); }); } }, "Supprimer ce calendrier"))));
 }
@@ -251,7 +350,7 @@ function editCase(d) {
   function send(k, file, status) {
     status.textContent = "Préparation…";
     (k === "photo" ? shrink(file) : Promise.resolve(file)).then(function (blob) {
-      if (blob.size > 50 * 1024 * 1024) throw { error: "Fichier trop lourd (50 Mo max)." };
+      if (blob.size > 25 * 1024 * 1024) throw { error: "Fichier trop lourd (25 Mo max)." };
       return upload(CAL.id, blob, function (p) { status.textContent = "Envoi " + Math.round(p * 100) + " %"; });
     }).then(function (r) { c[k] = r.path; MEDIA[r.path] = r.url; changed(); draw(); toast("Fichier ajouté. Pense à enregistrer."); }, function (j) { status.textContent = (j && j.error) || "Envoi impossible."; });
   }
@@ -280,5 +379,5 @@ function editCase(d) {
 }
 
 /* ---------- démarrage ---------- */
-api("/me").then(showList, function () { showLogin(); });
+api("/me").then(function (r) { ME = r.user; afterLogin(); }, function () { showLogin(); });
 })();

@@ -4,15 +4,17 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    buildCommand: "true"
+    buildCommand: echo "aucune dépendance"
     startCommand: node server.js
     healthCheckPath: /healthz
     envVars:
-      - key: SUPABASE_URL
+      - key: GITHUB_TOKEN
         sync: false
-      - key: SUPABASE_SERVICE_KEY
-        sync: false
+      - key: DATA_REPO
+        value: MatRob117/Bisou-data
       - key: ADMIN_PATH
+        sync: false
+      - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
