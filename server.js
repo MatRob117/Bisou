@@ -28,7 +28,7 @@ if (missing.length) { console.error("Variables manquantes : " + missing.join(", 
 /* ---------- fichiers statiques ---------- */
 const PUB = path.join(__dirname, "public");
 const read = (f) => fs.readFileSync(path.join(PUB, f));
-const PAGES = { public: read("public.html"), admin: Buffer.from(read("admin.html").toString("utf8").replace("__ADMIN__", ADMIN_PATH)) };
+const PAGES = { home: read("home.html"), public: read("public.html"), admin: Buffer.from(read("admin.html").toString("utf8").replace("__ADMIN__", ADMIN_PATH)) };
 const ADMIN_JS = read("admin.js");
 const STATIC = {};
 for (const f of fs.readdirSync(path.join(PUB, "static"))) STATIC[f] = read("static/" + f);
@@ -453,6 +453,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const p = new URL(req.url, "http://x").pathname;
     if (p === "/healthz") return send(res, 200, "ok");
+    if (p === "/" && req.method === "GET") return html(res, PAGES.home);
     if (p.startsWith("/static/")) { const f = p.slice(8); return STATIC[f] ? send(res, 200, STATIC[f], MIME[path.extname(f)] || "application/octet-stream", { "Cache-Control": "public, max-age=3600" }) : notFound(res); }
     if (p === ADMIN_PATH || p.startsWith(ADMIN_PATH + "/")) return await handleAdmin(req, res, p.slice(ADMIN_PATH.length).split("/").filter(Boolean));
     return await handlePublic(req, res, p.split("/").filter(Boolean));
