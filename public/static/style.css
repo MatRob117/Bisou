@@ -61,7 +61,7 @@ textarea.inp{min-height:84px;resize:vertical}
 .door.s-round .face{border-radius:50%;inset:8% 0}
 .door.s-ticket .face{border-radius:10px;-webkit-mask:radial-gradient(circle at 0 50%,#0000 9px,#000 10px) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,#0000 9px,#000 10px) right/51% 100% no-repeat;mask:radial-gradient(circle at 0 50%,#0000 9px,#000 10px) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,#0000 9px,#000 10px) right/51% 100% no-repeat}
 .door .num{font-family:var(--f-display);font-size:clamp(20px,5vw,30px);line-height:1;text-shadow:0 1px 0 #0003}
-.door .stk{position:absolute;top:6%;right:8%;font-size:clamp(14px,3.6vw,20px)}
+.door .stk{display:block;font-size:clamp(15px,4.2vw,22px);line-height:1.15;margin-bottom:2px;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
 .door .lab{font-size:10.5px;opacity:.9;margin-top:4px;letter-spacing:.04em}
 .door.locked .face{filter:saturate(.55) brightness(.92)}
 .door.ready .face{animation:shake 1.6s ease-in-out infinite;box-shadow:inset 0 -6px 0 #0002,0 0 0 3px var(--gold-2),0 4px 16px color-mix(in srgb,var(--gold) 60%,transparent)}
@@ -164,3 +164,45 @@ audio{width:100%}
 @keyframes blink{50%{opacity:.2}}
 .danger{color:#c0283f}
 .notfound{text-align:center;padding:20vh 0;color:var(--muted)}
+
+/* stickers dans la grande porte */
+.leafstk{display:block;font-size:34px;line-height:1.1;margin-bottom:6px;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.door.s-round .stk{font-size:clamp(12px,3.4vw,18px)}
+
+/* ---- smartphones ---- */
+.btn.small{padding:7px 14px;font-size:14px}
+.inp,select.inp,textarea.inp{font-size:16px}
+.tabs{scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none}
+.sheet{max-height:92dvh}
+.topbar{flex-wrap:nowrap}
+@media (max-width:560px){
+  #app{padding-block:8px 110px}
+  .bar{gap:8px}
+  .editbar{flex-direction:column;align-items:stretch}
+  .editbar>.btn{align-self:flex-start}
+  .editbar .tabs{width:100%}
+  .brand{font-size:18px}
+  .calrow{flex-direction:column;align-items:stretch}
+  .calrow>.row{display:grid;grid-template-columns:1fr 1fr}
+  .calrow>.row .btn{width:100%;padding-inline:10px}
+  .split{flex-direction:column;align-items:stretch}
+  .split .mini{width:76px}
+  .grid2{grid-template-columns:1fr}
+  .panel{padding:14px}
+  .sheet{border-radius:18px 18px 0 0;padding-top:14px}
+  .sheet .row .btn{flex:1 1 auto}
+  .savebar{justify-content:space-between}
+  .savebar .note{font-size:12px}
+  .doors{gap:8px}
+  .door .lab{font-size:9.5px}
+  .door .tick{font-size:10px}
+  .hero h1{font-size:clamp(28px,9vw,40px)}
+  .login{margin-top:6vh}
+  form.row{flex-wrap:wrap!important}
+  form.row .inp{flex:1 1 100%!important}
+  form.row .btn{flex:1 1 100%}
+}
+.home-cta{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:18px}
+.home-cta a{text-decoration:none}

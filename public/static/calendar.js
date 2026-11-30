@@ -29,7 +29,7 @@ var LS = { get: function (k, d) { try { var v = localStorage.getItem("cc-" + k);
 function doorEl(d, door, state, onclick, extra) {
   door = door || defaultDoor(d);
   return h("button", { class: "door s-" + (door.shape || "arch") + (state ? " " + state : ""), style: "--c:" + (door.color || COLORS[0]), onclick: onclick, "aria-label": "Case " + d, type: "button" },
-    h("span", { class: "face" }, door.sticker ? h("span", { class: "stk" }, door.sticker) : null, h("span", { class: "num" }, d), extra || null));
+    h("span", { class: "face" }, door.sticker ? h("span", { class: "stk", "aria-hidden": "true" }, door.sticker) : null, h("span", { class: "num" }, d), extra || null));
 }
 
 /* provider: { meta, day(d), guess(d,a), gifts(), react(d,p)|null, opened:{get(),set(d)}, preview:bool } */
@@ -93,7 +93,7 @@ function openCase(root, P, x, replay) {
   if (replay) { reveal(); return; }
   var big = h("div", { class: "bigdoor trem s-" + (dr.shape || "arch"), style: "--c:" + dr.color },
     h("div", { class: "inside" }),
-    h("div", { class: "leaf" }, dr.sticker ? h("span", { style: "position:absolute;top:10%;right:12%;font-size:28px" }, dr.sticker) : null, h("span", { class: "num" }, d), h("span", { class: "seal", svg: SEAL })));
+    h("div", { class: "leaf" }, dr.sticker ? h("span", { class: "leafstk", "aria-hidden": "true" }, dr.sticker) : null, h("span", { class: "num" }, d), h("span", { class: "seal", svg: SEAL })));
   var comfort = !!P.meta.comfort, R = 44, C = 2 * Math.PI * R;
   var ring = h("span", { svg: '<svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="' + R + '" stroke="#fff3"/><circle class="p" cx="48" cy="48" r="' + R + '" stroke="#f2cf7a" stroke-dasharray="' + C + '" stroke-dashoffset="' + C + '" stroke-linecap="round"/></svg>' });
   var hold = h("button", { class: "hold", type: "button" }, ring, comfort ? "Touche" : "Maintiens");

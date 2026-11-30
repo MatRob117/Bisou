@@ -58,7 +58,7 @@ function showLogin(mode) {
   root.replaceChildren(form); email.focus();
   api("/config").then(function (c) {
     if (!c.signup) return;
-    switchLink.replaceChildren(mode === "login" ? "Pas encore de compte ? " : "Déjà un compte ? ", h("a", { href: "#", onclick: function (e) { e.preventDefault(); showLogin(mode === "login" ? "signup" : "login"); } }, mode === "login" ? "Créer un compte" : "Se connecter"));
+    switchLink.replaceChildren(mode === "login" ? "Pas encore de compte ? " : "Déjà un compte ? ", h("a", { href: "#", style: "color:var(--rose);font-weight:700", onclick: function (e) { e.preventDefault(); showLogin(mode === "login" ? "signup" : "login"); } }, mode === "login" ? "Créer un compte" : "Se connecter"));
   }, function () {});
 }
 function afterLogin() { if (ME.mustChange) showPassword(true); else showList(); }
@@ -83,10 +83,17 @@ function showPassword(forced) {
 /* ---------- liste et administration ---------- */
 function linkFor(slug) { return location.origin + "/c/" + slug; }
 function topBar() {
-  return h("div", { class: "bar" }, h("div", { class: "brand" }, h("span", { style: "width:28px;display:inline-block", svg: CC.MASCOT }), "Calendrier Câlin"),
-    h("div", { class: "row" }, h("span", { class: "muted", style: "font-size:13px" }, ME.email + (ME.admin ? " · admin" : "")),
-      h("button", { class: "btn ghost", type: "button", onclick: function () { showPassword(false); } }, "Mot de passe"),
-      h("button", { class: "btn ghost", type: "button", onclick: function () { api("/logout", { method: "POST" }).then(function () { showLogin(); }); } }, "Se déconnecter")));
+  return h("div", { class: "bar topbar" }, h("div", { class: "brand" }, h("span", { style: "width:28px;display:inline-block", svg: CC.MASCOT }), "Calendrier Câlin"),
+    h("button", { class: "btn ghost small", type: "button", onclick: accountSheet, "aria-label": "Mon compte" }, "Mon compte"));
+}
+function accountSheet() {
+  var scrim = h("div", { class: "scrim", onclick: function (e) { if (e.target === scrim) scrim.remove(); } });
+  scrim.append(h("div", { class: "sheet", role: "dialog", "aria-label": "Mon compte" },
+    h("div", { class: "sheet-head" }, h("h2", { style: "font-size:22px" }, "Mon compte"), h("button", { class: "x", type: "button", onclick: function () { scrim.remove(); }, "aria-label": "Fermer" }, "×")),
+    h("p", { style: "margin:0;overflow-wrap:anywhere" }, ME.email, ME.admin ? h("span", { class: "muted" }, " · admin") : null),
+    h("button", { class: "btn ghost", type: "button", onclick: function () { scrim.remove(); showPassword(false); } }, "Changer de mot de passe"),
+    h("button", { class: "btn", type: "button", onclick: function () { scrim.remove(); api("/logout", { method: "POST" }).then(function () { showLogin(); }); } }, "Se déconnecter")));
+  document.body.append(scrim);
 }
 function showList() {
   root.className = ""; clearBar(); S = null;
@@ -165,7 +172,7 @@ function adminSettings(body) {
   api("/admin/settings").then(function (r) {
     body.replaceChildren(h("div", { class: "panel" },
       h("label", { class: "check" }, h("input", { type: "checkbox", id: "signup", checked: !!r.settings.signup, onchange: function (e) { api("/admin/settings", { method: "PUT", body: { signup: e.target.checked } }).then(function () { toast(e.target.checked ? "Inscriptions ouvertes." : "Inscriptions fermées."); }); } }),
-        "Inscriptions ouvertes : n'importe qui connaissant l'adresse de cet espace peut créer un compte"),
+        "Inscriptions ouvertes : tout le monde peut créer un compte depuis la page d'accueil du site"),
       h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Fermées, seuls les comptes que tu crées dans l'onglet Comptes peuvent se connecter."),
       h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Données enregistrées dans : " + r.storage)));
   });
@@ -189,8 +196,8 @@ function render() {
   root.className = "";
   root.replaceChildren();
   var tabs = [["cases","Les cases"],["settings","Pour qui"],["replies","Réponses"],["preview","Aperçu"]];
-  root.append(h("div", { class: "bar" },
-    h("button", { class: "btn ghost", type: "button", onclick: function () { if (dirty()) { confirmBox("Quitter sans enregistrer ?", "Quitter", showList); } else showList(); } }, "‹ Mes calendriers"),
+  root.append(h("div", { class: "bar editbar" },
+    h("button", { class: "btn ghost small", type: "button", onclick: function () { if (dirty()) { confirmBox("Quitter sans enregistrer ?", "Quitter", showList); } else showList(); } }, "‹ Mes calendriers"),
     h("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) { return h("button", { role: "tab", type: "button", "aria-selected": String(tab === t[0]), onclick: function () { tab = t[0]; render(); } }, t[1]); }))));
   root.append(h("h1", { style: "font-size:28px;margin-bottom:4px" }, "Pour " + (S.to || "…")));
   if (ME && CAL.owner !== ME.id) root.append(h("p", { class: "muted", style: "margin:0 0 12px;font-size:13px" }, "Calendrier de " + (CAL.ownerEmail || "?") + " · tu le modifies en tant qu'admin"));
@@ -205,7 +212,7 @@ function saveBar() {
 }
 function save() {
   var snap = JSON.stringify(S);
-  api("/calendars/" + CAL.id, { method: "PUT", body: { data: S } }).then(function (r) { if (r && r.media) MEDIA = r.media; savedJSON = snap; saveBar(); toast("Enregistré. La personne voit la nouvelle version."); }, function () { toast("Enregistrement impossible. Réessaie."); });
+  api("/calendars/" + CAL.id, { method: "PUT", body: { data: S, rev: CAL.rev || 0 } }).then(function (r) { if (r && r.media) MEDIA = r.media; if (r && r.calendar) CAL.rev = r.calendar.rev; savedJSON = snap; saveBar(); toast("Enregistré. La personne voit la nouvelle version."); }, function (j) { if (j && j.rev != null) { confirmBox((j.error || "Modifié ailleurs."), "Recharger", function () { savedJSON = JSON.stringify(S); openEditor(CAL.id); }); } else toast("Enregistrement impossible. Réessaie."); });
 }
 function confirmBox(msg, label, onok) {
   var scrim = h("div", { class: "scrim" });
@@ -379,5 +386,5 @@ function editCase(d) {
 }
 
 /* ---------- démarrage ---------- */
-api("/me").then(function (r) { ME = r.user; afterLogin(); }, function () { showLogin(); });
+api("/me").then(function (r) { ME = r.user; afterLogin(); }, function () { showLogin(location.hash === "#inscription" ? "signup" : "login"); });
 })();

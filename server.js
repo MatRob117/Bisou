@@ -28,7 +28,7 @@ if (missing.length) { console.error("Variables manquantes : " + missing.join(", 
 /* ---------- fichiers statiques ---------- */
 const PUB = path.join(__dirname, "public");
 const read = (f) => fs.readFileSync(path.join(PUB, f));
-const PAGES = { home: read("home.html"), public: read("public.html"), admin: Buffer.from(read("admin.html").toString("utf8").replace("__ADMIN__", ADMIN_PATH)) };
+const PAGES = { home: Buffer.from(read("home.html").toString("utf8").replaceAll("__ADMIN__", ADMIN_PATH)), public: read("public.html"), admin: Buffer.from(read("admin.html").toString("utf8").replace("__ADMIN__", ADMIN_PATH)) };
 const ADMIN_JS = read("admin.js");
 const STATIC = {};
 for (const f of fs.readdirSync(path.join(PUB, "static"))) STATIC[f] = read("static/" + f);
@@ -53,13 +53,13 @@ class GitHubStore {
     if (!r.ok) throw new Error("github raw " + r.status);
     return Buffer.from(await r.arrayBuffer());
   }
-  async getText(p) { const j = await this.meta(p); if (!j) return null; if (j.content && j.encoding === "base64" && j.size < 900000) return Buffer.from(j.content, "base64").toString("utf8"); const b = await this.getBuf(p); return b ? b.toString("utf8") : null; }
-  async putBuf(p, buf, msg, retry = true) {
-    if (!this.sha.has(p)) await this.meta(p).catch(() => null);
+  async getText(p) { const j = await this.meta(p); if (!j) return null; /* meta() lève une erreur si GitHub ne répond pas : jamais de « fichier vide » par erreur */ if (j.content && j.encoding === "base64" && j.size < 900000) return Buffer.from(j.content, "base64").toString("utf8"); const b = await this.getBuf(p); return b ? b.toString("utf8") : null; }
+  async putBuf(p, buf, msg) {
+    if (!this.sha.has(p)) await this.meta(p);
     const body = { message: msg || "maj " + p, branch: GH_BRANCH, content: buf.toString("base64") };
     if (this.sha.has(p)) body.sha = this.sha.get(p);
     const r = await fetch(this.url(p), { method: "PUT", headers: this.h({ "Content-Type": "application/json" }), body: JSON.stringify(body) });
-    if ((r.status === 409 || r.status === 422) && retry) { this.sha.delete(p); await this.meta(p).catch(() => null); return this.putBuf(p, buf, msg, false); }
+    if (r.status === 409 || r.status === 422) { this.sha.delete(p); throw Object.assign(new Error("conflit d'écriture sur " + p), { conflict: true }); }
     if (!r.ok) throw new Error("github put " + r.status + " " + (await r.text()).slice(0, 160));
     const j = await r.json(); this.sha.set(p, j.content.sha);
   }
@@ -99,12 +99,20 @@ async function readJSON(p, def) {
 function updateJSON(p, def, fn, msg) {
   const prev = queues.get(p) || Promise.resolve();
   const next = prev.catch(() => {}).then(async () => {
-    const cur = await readJSON(p, def);
-    const out = await fn(cur);
-    const val = out === undefined ? cur : out;
-    await store.putBuf(p, Buffer.from(JSON.stringify(val, null, 1)), msg);
-    cache.set(p, val);
-    return structuredClone(val);
+    for (let attempt = 0; ; attempt++) {
+      const cur = await readJSON(p, def);
+      const out = await fn(cur);
+      const val = out === undefined ? cur : out;
+      try {
+        await store.putBuf(p, Buffer.from(JSON.stringify(val, null, 1)), msg);
+        cache.set(p, val);
+        return structuredClone(val);
+      } catch (e) {
+        // le fichier a changé ailleurs : on relit la version à jour et on réapplique la modification
+        cache.delete(p);
+        if (!e.conflict || attempt >= 2) throw e;
+      }
+    }
   });
   queues.set(p, next);
   return next;
@@ -287,7 +295,7 @@ async function handleAdmin(req, res, sub) {
   }
   if (sub[0] !== "api") return notFound(res);
   const r = sub.slice(1), M = req.method;
-  const settings = await readJSON(SETTINGS, { signup: false });
+  const settings = await readJSON(SETTINGS, { signup: true });
 
   if (r[0] === "login" && M === "POST") {
     if (limited("login:" + ip(req), 10, 900e3)) return json(res, 429, { error: "Trop de tentatives. Réessaie dans 15 minutes." });
@@ -371,7 +379,7 @@ async function handleAdmin(req, res, sub) {
     if (r[1] === "log" && M === "GET") return json(res, 200, { log: await readJSON(LOG, []) });
     if (r[1] === "settings" && M === "PUT") {
       const b = await readJson(req);
-      await updateJSON(SETTINGS, { signup: false }, (s) => { s.signup = !!b.signup; }, "réglages");
+      await updateJSON(SETTINGS, { signup: true }, (s) => { s.signup = !!b.signup; }, "réglages");
       log(u, b.signup ? "inscriptions ouvertes" : "inscriptions fermées");
       return json(res, 200, { ok: true });
     }
@@ -409,6 +417,8 @@ async function handleAdmin(req, res, sub) {
     if (M === "PUT") {
       const b = await readJson(req);
       if (!b.data || typeof b.data !== "object") return json(res, 400, { error: "données invalides" });
+      if (b.rev != null && (cal.rev || 0) !== b.rev) return json(res, 409, { error: "Ce calendrier a été modifié ailleurs entre-temps. Recharge-le avant d'enregistrer, pour ne rien écraser.", rev: cal.rev || 0 });
+      cal.rev = (cal.rev || 0) + 1;
       const before = new Set(); for (const c of Object.values(cal.data.cases || {})) mediaPaths(c).forEach((p) => before.add(p));
       cal.data = b.data;
       // les médias doivent appartenir à ce calendrier
