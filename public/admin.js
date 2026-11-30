@@ -112,16 +112,50 @@ function showList() {
         api("/calendars", { method: "POST", body: { to: name.value.trim() } }).then(function (x) { openEditor(x.calendar.id); }, function () { toast("Création impossible."); }); } },
         name, h("button", { class: "btn", type: "submit" }, "Nouveau calendrier")), list);
     if (!r.calendars.length) list.append(h("p", { class: "muted" }, all ? "Aucun calendrier sur le site." : "Aucun calendrier pour l'instant. Écris un prénom et crée ton premier calendrier."));
+    if (r.calendars.length) list.before(h("p", { class: "muted swipe-hint" }, "Astuce : fais glisser un calendrier vers la gauche pour le supprimer."));
     r.calendars.forEach(function (c) {
-      list.append(h("div", { class: "calrow" },
+      list.append(swipeRow(c, h("div", { class: "calrow" },
         h("div", { style: "display:grid;gap:2px;min-width:0" }, h("span", { class: "who" }, "Pour " + (c.to || "(sans nom)")),
           h("span", { class: "muted", style: "font-size:13px" }, c.filled + " / 24 cases · " + c.replies + " réponse" + (c.replies > 1 ? "s" : "") + " · " + c.year + (all ? " · " + c.ownerEmail : ""))),
         h("div", { class: "row" },
           h("button", { class: "btn ghost", type: "button", onclick: function (e) { CC.copy(linkFor(c.slug), e.target); } }, "Copier le lien"),
-          h("button", { class: "btn", type: "button", onclick: function () { openEditor(c.id); } }, "Ouvrir"))));
+          h("button", { class: "btn", type: "button", onclick: function () { openEditor(c.id); } }, "Ouvrir")))));
     });
   }, function () { body.replaceChildren(h("p", { class: "danger" }, "Impossible de charger les calendriers.")); });
 }
+/* Glisser vers la gauche pour révéler « Supprimer » (avec confirmation). */
+var openSwipe = null;
+function swipeRow(c, row) {
+  var REVEAL = 96, x0 = 0, y0 = 0, dx = 0, raw = 0, base = 0, drag = false, decided = false, moved = false, pid = null;
+  var del = h("button", { class: "swipe-del", type: "button", tabindex: "-1", "aria-hidden": "true", onclick: function () { ask(); } }, h("span", { "aria-hidden": "true" }, "🗑"), "Supprimer");
+  var wrap = h("div", { class: "swipe" }, del, row);
+  function set(x, anim) { row.style.transition = anim ? "transform .22s ease" : "none"; row.style.transform = x ? "translateX(" + x + "px)" : ""; del.style.opacity = Math.min(1, -x / REVEAL); dx = x; }
+  function close() { set(0, true); if (openSwipe === close) openSwipe = null; }
+  function open() { if (openSwipe && openSwipe !== close) openSwipe(); set(-REVEAL, true); openSwipe = close; del.removeAttribute("tabindex"); }
+  function ask() {
+    confirmBox("Supprimer le calendrier pour " + (c.to || "(sans nom)") + " ?", "Supprimer", function () {
+      wrap.classList.add("removing");
+      api("/calendars/" + c.id, { method: "DELETE" }).then(function () { toast("Calendrier supprimé."); wrap.style.height = wrap.offsetHeight + "px"; requestAnimationFrame(function () { wrap.classList.add("gone"); }); setTimeout(showList, 260); },
+        function (j) { wrap.classList.remove("removing"); close(); toast((j && j.error) || "Suppression impossible."); });
+    }, { danger: true, note: "Ses cases, ses photos, vidéos, vocaux et les réponses reçues seront effacés définitivement. Le lien ne marchera plus.", oncancel: close });
+  }
+  row.addEventListener("pointerdown", function (e) {
+    if (e.button > 0) return; pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; base = dx; raw = dx; drag = true; decided = false; moved = false;
+  });
+  row.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== pid) return; var mx = e.clientX - x0, my = e.clientY - y0;
+    if (!decided) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; decided = true; if (Math.abs(my) > Math.abs(mx)) { drag = false; return; } moved = true; try { row.setPointerCapture(pid); } catch (_) {} }
+    raw = Math.min(0, base + mx); var x = raw; if (x < -REVEAL) x = -REVEAL + (x + REVEAL) / 3; set(x, false);
+  });
+  function end(e) {
+    if (!drag || (e && e.pointerId !== pid)) return; drag = false; if (!moved) return;
+    if (raw < -wrap.offsetWidth * 0.55) { set(-REVEAL, true); ask(); } else if (dx < -REVEAL / 2) open(); else close();
+  }
+  row.addEventListener("pointerup", end); row.addEventListener("pointercancel", end);
+  row.addEventListener("click", function (e) { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } else if (dx) { e.preventDefault(); e.stopPropagation(); close(); } }, true);
+  return wrap;
+}
+document.addEventListener("pointerdown", function (e) { if (openSwipe && !e.target.closest(".swipe")) openSwipe(); });
 function fmtDate(s) { return s ? new Date(s).toLocaleString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "jamais"; }
 function showSecret(title, pw, note) {
   var scrim = h("div", { class: "scrim" }), code = h("code", null, pw);
@@ -214,10 +248,14 @@ function save() {
   var snap = JSON.stringify(S);
   api("/calendars/" + CAL.id, { method: "PUT", body: { data: S, rev: CAL.rev || 0 } }).then(function (r) { if (r && r.media) MEDIA = r.media; if (r && r.calendar) CAL.rev = r.calendar.rev; savedJSON = snap; saveBar(); toast("Enregistré. La personne voit la nouvelle version."); }, function (j) { if (j && j.rev != null) { confirmBox((j.error || "Modifié ailleurs."), "Recharger", function () { savedJSON = JSON.stringify(S); openEditor(CAL.id); }); } else toast("Enregistrement impossible. Réessaie."); });
 }
-function confirmBox(msg, label, onok) {
+function confirmBox(msg, label, onok, opt) {
+  opt = opt || {};
   var scrim = h("div", { class: "scrim" });
+  function cancel() { scrim.remove(); if (opt.oncancel) opt.oncancel(); }
+  scrim.addEventListener("click", function (e) { if (e.target === scrim) cancel(); });
   scrim.append(h("div", { class: "sheet", role: "alertdialog" }, h("h2", { style: "font-size:22px" }, msg),
-    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn ghost", type: "button", onclick: function () { scrim.remove(); } }, "Annuler"), h("button", { class: "btn", type: "button", onclick: function () { scrim.remove(); onok(); } }, label))));
+    opt.note ? h("p", { class: "muted", style: "margin:0" }, opt.note) : null,
+    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "btn ghost", type: "button", onclick: cancel }, "Annuler"), h("button", { class: "btn" + (opt.danger ? " btn-danger" : ""), type: "button", onclick: function () { scrim.remove(); onok(); } }, label))));
   document.body.append(scrim);
 }
 

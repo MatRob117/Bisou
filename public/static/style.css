@@ -206,3 +206,14 @@ audio{width:100%}
 }
 .home-cta{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:18px}
 .home-cta a{text-decoration:none}
+
+/* glisser pour supprimer */
+.swipe{position:relative;border-radius:var(--r);overflow:hidden;transition:height .25s ease,opacity .25s ease,margin .25s ease}
+.swipe>.calrow{position:relative;z-index:1;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.swipe-del{position:absolute;inset:0 0 0 auto;width:110px;border:0;background:var(--wax);color:#fff;font:600 14px var(--f-body,inherit);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding-left:14px;cursor:pointer;opacity:0}
+.swipe-del span{font-size:20px}
+.swipe.removing{opacity:.5;pointer-events:none}
+.swipe.gone{height:0!important;opacity:0}
+.swipe-hint{font-size:13px;margin:-6px 0 10px}
+.btn.btn-danger{background:var(--wax);border-color:var(--wax);color:#fff}
+@media (hover:hover) and (pointer:fine){.swipe-hint{display:none}}
