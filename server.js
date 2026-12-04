@@ -30,6 +30,9 @@ const PUB = path.join(__dirname, "public");
 const read = (f) => fs.readFileSync(path.join(PUB, f));
 const PAGES = { home: Buffer.from(read("home.html").toString("utf8").replaceAll("__ADMIN__", ADMIN_PATH)), public: read("public.html"), admin: Buffer.from(read("admin.html").toString("utf8").replace("__ADMIN__", ADMIN_PATH)) };
 const ADMIN_JS = read("admin.js");
+/* version des fichiers dans les URLs : un téléphone qui garde l'ancienne copie en cache recharge aussitôt la nouvelle */
+const VER = crypto.createHash("sha1").update(fs.readdirSync(path.join(PUB, "static")).sort().map((f) => read("static/" + f)).concat([ADMIN_JS]).map(String).join("")).digest("hex").slice(0, 8);
+for (const k of Object.keys(PAGES)) PAGES[k] = Buffer.from(PAGES[k].toString("utf8").replace(/(\/static\/(?:calendar\.js|style\.css))"/g, "$1?v=" + VER + '"').replace(/(admin\.js)"/g, "$1?v=" + VER + '"'));
 const STATIC = {};
 for (const f of fs.readdirSync(path.join(PUB, "static"))) STATIC[f] = read("static/" + f);
 const MIME = { ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
