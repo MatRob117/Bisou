@@ -17,7 +17,8 @@ function h(t, a) {
 }
 function add(e, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(function (x) { add(e, x); }); return; } e.append(c.nodeType ? c : document.createTextNode(String(c))); }
 function toast(m) { var t = h("div", { class: "toast", role: "status" }, m); document.body.append(t); setTimeout(function () { t.remove(); }, 3200); }
-function safeUrl(u) { u = String(u || ""); return /^https:\/\//.test(u) || /^blob:/.test(u) ? u : ""; }
+/* https, blob, ou chemin du même site (/m/…) ; jamais « // » (autre site) ni « \ » */
+function safeUrl(u) { u = String(u || ""); return /^https:\/\//.test(u) || /^blob:/.test(u) || /^\/(?![\/\\])/.test(u) ? u : ""; }
 function typeLabel(t) { for (var i = 0; i < TYPES.length; i++) if (TYPES[i][0] === t) return TYPES[i][1]; return ""; }
 function defaultDoor(d) { return { color: COLORS[(d - 1) % COLORS.length], shape: "arch", sticker: "" }; }
 function chime() { try { var A = window.AudioContext || window.webkitAudioContext; var ac = new A(); [784, 1047, 1319, 1568].forEach(function (f, i) { var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .11; o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + 1.3); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 1.4); }); } catch (e) {} }
