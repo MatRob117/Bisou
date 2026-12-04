@@ -464,7 +464,11 @@ const server = http.createServer(async (req, res) => {
     const p = new URL(req.url, "http://x").pathname;
     if (p === "/healthz") return send(res, 200, "ok");
     if (p === "/" && req.method === "GET") return html(res, PAGES.home);
-    if (p.startsWith("/static/")) { const f = p.slice(8); return STATIC[f] ? send(res, 200, STATIC[f], MIME[path.extname(f)] || "application/octet-stream", { "Cache-Control": "public, max-age=3600" }) : notFound(res); }
+    if (p.startsWith("/static/")) { const f = p.slice(8); if (!STATIC[f]) return notFound(res);
+      /* revalidation à chaque ouverture (ETag) : une mise à jour arrive tout de suite, sans retélécharger si rien n'a changé */
+      const et = '"' + crypto.createHash("sha1").update(STATIC[f]).digest("hex").slice(0, 16) + '"';
+      if (req.headers["if-none-match"] === et) return send(res, 304, "", MIME[path.extname(f)], { ETag: et, "Cache-Control": "no-cache" });
+      return send(res, 200, STATIC[f], MIME[path.extname(f)] || "application/octet-stream", { ETag: et, "Cache-Control": "no-cache" }); }
     if (p === ADMIN_PATH || p.startsWith(ADMIN_PATH + "/")) return await handleAdmin(req, res, p.slice(ADMIN_PATH.length).split("/").filter(Boolean));
     return await handlePublic(req, res, p.split("/").filter(Boolean));
   } catch (e) {
